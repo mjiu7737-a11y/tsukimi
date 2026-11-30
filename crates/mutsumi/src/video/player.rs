@@ -10,10 +10,17 @@ use crate::{
     MpvValue,
     PlayParams,
 };
-#[cfg(target_os = "linux")]
-use crate::MutsumiVideoSink;
+
+use super::backend::{
+    BoxedFuture,
+    TrackKind,
+    TrackSelection,
+};
+
 #[cfg(not(target_os = "linux"))]
 use crate::MPVGLArea;
+#[cfg(target_os = "linux")]
+use crate::MutsumiVideoSink;
 
 use super::backend::{
     BoxedFuture,
@@ -34,14 +41,14 @@ mod imp {
         CssProvider,
     };
 
+    #[cfg(not(target_os = "linux"))]
+    use crate::MPVGLArea;
     #[cfg(target_os = "linux")]
     use crate::{
         MutsumiVideoSink,
         VIEWPORT_CHANNEL,
         Viewport,
     };
-    #[cfg(not(target_os = "linux"))]
-    use crate::MPVGLArea;
 
     use super::*;
     use crate::video::layout::MutsumiVideoLayout;
