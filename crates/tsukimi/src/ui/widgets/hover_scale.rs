@@ -13,8 +13,10 @@ pub const MAX_SCALE: f32 = 1.10;
 const ANIMATION_DURATION: u32 = 250;
 const CORNER_RADIUS: f32 = 10.0;
 /// Maximum tilt angle (degrees) for the parallax effect.
+#[cfg_attr(windows, allow(dead_code))]
 const MAX_TILT_ANGLE: f32 = 15.0;
 /// Perspective depth (pixels) for the 3D projection.
+#[cfg_attr(windows, allow(dead_code))]
 const PERSPECTIVE_DEPTH: f32 = 800.0;
 
 mod imp {
@@ -134,12 +136,17 @@ mod imp {
             }
 
             let scale = 1.0 + (self.max_scale.get() - 1.0) * progress;
+            // The tilt effect is disabled on Windows, where only `ny` is
+            // used by the lighting overlay.
+            #[cfg(not(windows))]
             let nx = self.cursor_nx.get();
             let ny = self.cursor_ny.get();
 
             // Tilt angles in degrees, modulated by progress so they ease in/out
             // with the hover animation rather than jumping when the cursor enters.
+            #[cfg(not(windows))]
             let tilt_y_deg = nx * super::MAX_TILT_ANGLE * progress; // yaw  (cursor left/right)
+            #[cfg(not(windows))]
             let tilt_x_deg = -ny * super::MAX_TILT_ANGLE * progress; // pitch (cursor up/down)
 
             let child_snapshot = gtk::Snapshot::new();
@@ -199,6 +206,16 @@ mod imp {
                 return;
             };
 
+            // Windows' GSK renderers cannot render 3-D transform nodes;
+            // fall back to a plain 2-D scale there so the hover zoom still
+            // works (just without the parallax tilt).
+            #[cfg(windows)]
+            let transform = gsk::Transform::new()
+                .translate(&graphene::Point::new(w / 2.0, h / 2.0))
+                .scale(scale, scale)
+                .translate(&graphene::Point::new(-w / 2.0, -h / 2.0));
+
+            #[cfg(not(windows))]
             let transform = gsk::Transform::new()
                 .translate_3d(&graphene::Point3D::new(w / 2.0, h / 2.0, 0.0))
                 .perspective(super::PERSPECTIVE_DEPTH)

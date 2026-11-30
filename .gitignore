@@ -5,3 +5,7 @@
 /secret/key
 /scripts
 /crates/lycoric
+/dist
+/tsukimi-x86_64-windows
+/tsukimi-x86_64-windows.zip
+/tsukimi-x86_64-windows-setup.exe

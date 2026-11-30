@@ -33,12 +33,12 @@ pub mod imp {
         subclass::prelude::*,
     };
 
+    #[cfg(target_os = "linux")]
     use mpris_server::LocalServer;
     use once_cell::sync::*;
-    use tracing::{
-        debug,
-        warn,
-    };
+    use tracing::debug;
+    #[cfg(target_os = "linux")]
+    use tracing::warn;
 
     use super::*;
     use crate::ui::widgets::song_widget::State;
@@ -102,6 +102,7 @@ pub mod imp {
         #[property(get, set, default_value = false)]
         pub gapless: Cell<bool>,
 
+        #[cfg(target_os = "linux")]
         pub mpris_server: OnceCell<LocalServer<super::MusicPlayer>>,
     }
 
@@ -117,7 +118,7 @@ pub mod imp {
             let pipeline = gst::ElementFactory::make("playbin3").build().unwrap();
 
             // Initialize the mpris server
-
+            #[cfg(target_os = "linux")]
             glib::spawn_future_local(glib::clone!(
                 #[weak(rename_to = imp)]
                 self,

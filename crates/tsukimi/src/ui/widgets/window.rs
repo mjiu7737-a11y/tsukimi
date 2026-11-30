@@ -114,6 +114,7 @@ mod imp {
 
         pub mpv_playlist_selection: gtk::SingleSelection,
 
+        #[cfg(target_os = "linux")]
         pub suspend_cookie: Cell<Option<u32>>,
 
         pub player_content_inset_provider: OnceCell<gtk::CssProvider>,
@@ -222,6 +223,7 @@ mod imp {
                     obj.set_servers().await;
                     obj.set_nav_servers();
                     obj.set_shortcuts();
+                    obj.alert_windows();
                 },
             ));
         }
@@ -992,6 +994,7 @@ impl Window {
         self.imp().mpvnav.in_play_item(item.item()).await;
     }
 
+    #[cfg(target_os = "linux")]
     fn prevent_suspend(&self) {
         let app = self.application().expect("No application found");
         let cookie = app.inhibit(
@@ -1004,10 +1007,44 @@ impl Window {
         self.imp().suspend_cookie.replace(Some(cookie));
     }
 
+    #[cfg(target_os = "linux")]
     pub fn allow_suspend(&self) {
         let app = self.application().expect("No application found");
         if let Some(cookie) = self.imp().suspend_cookie.take() {
             app.uninhibit(cookie);
+        }
+    }
+
+    // Windows has no portal to inhibit the session through; ask the power
+    // manager directly to keep the display (and therefore the system) awake
+    // while media is playing.
+    #[cfg(target_os = "windows")]
+    fn prevent_suspend(&self) {
+        use windows::Win32::System::Power::{
+            ES_CONTINUOUS,
+            ES_DISPLAY_REQUIRED,
+            ES_SYSTEM_REQUIRED,
+            SetThreadExecutionState,
+        };
+
+        let state = unsafe {
+            SetThreadExecutionState(ES_CONTINUOUS | ES_DISPLAY_REQUIRED | ES_SYSTEM_REQUIRED)
+        };
+        if state == ES_CONTINUOUS {
+            eprintln!("Failed to set thread execution state");
+        }
+    }
+
+    #[cfg(target_os = "windows")]
+    pub fn allow_suspend(&self) {
+        use windows::Win32::System::Power::{
+            ES_CONTINUOUS,
+            SetThreadExecutionState,
+        };
+
+        let state = unsafe { SetThreadExecutionState(ES_CONTINUOUS) };
+        if state != ES_CONTINUOUS {
+            eprintln!("Failed to reset thread execution state");
         }
     }
 
@@ -1043,6 +1080,29 @@ impl Window {
 
     pub fn alert_dialog(&self, alert_dialog: adw::AlertDialog) {
         alert_dialog.present(Some(self));
+    }
+
+    /// First-run disclaimer shown on Windows only: the GTK stack this
+    /// application is built for targets Linux first, and several subsystems
+    /// behave differently (or not at all) on Windows.
+    pub fn alert_windows(&self) {
+        #[cfg(target_os = "windows")]
+        {
+            if !SETTINGS.is_first_run() {
+                return;
+            }
+
+            let alert_dialog = adw::AlertDialog::builder()
+                .heading(gettext("Windows Alert"))
+                .body(gettext("It seems you're using Tsukimi on Windows. Please note that GTK used by this application is designed for Linux, and no functionality is guaranteed to work on Windows, including but not limited to video rendering, audio playback, network connections, and external links. Additionally, there are known issues that cannot be fixed, such as black borders, image rendering, font rendering, DPI scaling, video rendering, GL renderer, fullscreen mode, HDR, and locale detection. \nIf you wish to open an issue, please ensure that it is related to this software and not an upstream issue. Choose the appropriate issue template and fill in all required fields without any omissions."))
+                .build();
+            alert_dialog.add_response("close", &gettext("Close"));
+            alert_dialog.present(Some(self));
+
+            SETTINGS
+                .set_is_first_run(false)
+                .expect("Failed to set first run");
+        }
     }
 
     pub fn bind_about_action(&self) {

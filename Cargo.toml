@@ -32,6 +32,7 @@ futures = "0.3"
 futures-util = "0.3.31"
 gdk-wayland = { version = "0.11", package = "gdk4-wayland" }
 gdk-x11 = { version = "0.11", package = "gdk4-x11" }
+gdk-pixbuf = { version = "0.22", package = "gdk-pixbuf" }
 gettext-rs = "~0.8"
 glib = "0.22"
 glow = "0.18"

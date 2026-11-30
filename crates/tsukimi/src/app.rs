@@ -167,12 +167,15 @@ mod imp {
             init.set_option("hwdec", match_hwdec_interop(SETTINGS.mpv_hwdec()))?;
 
             match SETTINGS.mpv_renderer() {
+                #[cfg(target_os = "linux")]
                 1 => {
                     init.set_option("gpu-context", "waylandvk")?;
                 }
+                #[cfg(target_os = "linux")]
                 2 => {
                     init.set_option("gpu-context", "wayland")?;
                 }
+                #[cfg(target_os = "linux")]
                 3 => {
                     init.set_option("vo", "wlshm")?;
                     init.set_option("hwdec", "auto-copy-safe")?;

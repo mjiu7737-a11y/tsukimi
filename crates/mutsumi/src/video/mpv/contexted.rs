@@ -8,6 +8,11 @@ pub struct ContextedMPV {
 
 impl Default for ContextedMPV {
     fn default() -> Self {
+        // mpv parses some options with strtod, which is locale sensitive.
+        // Force the C locale so a comma decimal separator cannot break it.
+        // (Windows' C runtime does not expose setlocale through the libc
+        // crate, and its option parsing is not affected by this.)
+        #[cfg(target_os = "linux")]
         unsafe {
             use libc::{
                 LC_NUMERIC,

@@ -25,6 +25,10 @@
       <default>false</default>
       <summary>Default switch state</summary>
     </key>
+    <key name="is-first-run" type="b">
+      <default>true</default>
+      <summary>Whether the application is running for the first time</summary>
+    </key>
     <key name="is-force-window" type="b">
       <default>true</default>
       <summary>Default switch state</summary>

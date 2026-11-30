@@ -182,7 +182,15 @@ impl MpvActor {
             mpv.set_option("auto-window-resize", "no")?;
             // GTK owns the viewport size; mpv should fit the video without resizing the viewport.
             mpv.set_option("keepaspect-window", "no")?;
+
+            // Linux embeds mpv's gpu-next VO into the compositor through the
+            // wl-proxy (see the `proxy` module). Everywhere else video output
+            // goes through the cross-platform mpv render API, which requires
+            // the `libmpv` VO rendering into the host-provided GL context.
+            #[cfg(target_os = "linux")]
             mpv.set_option("vo", "gpu-next")?;
+            #[cfg(not(target_os = "linux"))]
+            mpv.set_option("vo", "libmpv")?;
 
             if gdk_hdr_enabled() {
                 mpv.set_option("target-colorspace-hint", "no")?;

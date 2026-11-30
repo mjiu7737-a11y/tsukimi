@@ -12,6 +12,20 @@ pub const PKGDATADIR: &str = match option_env!("TSUKIMI_PKGDATADIR") {
     None => "/usr/share/tsukimi",
 };
 
+/// Directory the build script compiled the gettext message catalogs into.
+/// Only set on Windows; empty elsewhere.
+pub const BUILD_LOCALEDIR: &str = match option_env!("TSUKIMI_LOCALE_BUILD_DIR") {
+    Some(path) => path,
+    None => "",
+};
+
+/// Directory the build script compiled the GSettings schemas into.
+/// Only set on Windows; empty elsewhere.
+pub const BUILD_SCHEMADIR: &str = match option_env!("TSUKIMI_SCHEMA_BUILD_DIR") {
+    Some(path) => path,
+    None => "",
+};
+
 pub const fn compile_version() -> &'static str {
     const fn fallback(version: Option<&'static str>) -> &'static str {
         match version {

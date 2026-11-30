@@ -8,9 +8,12 @@ use gtk::{
 use crate::{
     ContextedMPV,
     MpvValue,
-    MutsumiVideoSink,
     PlayParams,
 };
+#[cfg(target_os = "linux")]
+use crate::MutsumiVideoSink;
+#[cfg(not(target_os = "linux"))]
+use crate::MPVGLArea;
 
 use super::backend::{
     BoxedFuture,
@@ -19,6 +22,7 @@ use super::backend::{
 };
 
 mod imp {
+    #[cfg(target_os = "linux")]
     use std::cell::Cell;
 
     use adw::{
@@ -30,11 +34,14 @@ mod imp {
         CssProvider,
     };
 
+    #[cfg(target_os = "linux")]
     use crate::{
         MutsumiVideoSink,
         VIEWPORT_CHANNEL,
         Viewport,
     };
+    #[cfg(not(target_os = "linux"))]
+    use crate::MPVGLArea;
 
     use super::*;
     use crate::video::layout::MutsumiVideoLayout;
@@ -43,7 +50,14 @@ mod imp {
     #[template(resource = "/io/github/mutsumiuniverse/mutsumi/ui/video_player.ui")]
     #[properties(wrapper_type = super::MutsumiVideoPlayer)]
     pub struct MutsumiVideoPlayer {
+        /// On Linux this is the dmabuf paint source feeding the
+        /// `GraphicsOffload` child; elsewhere it is the GLArea that mpv
+        /// renders into through the mpv render API.
+        #[cfg(target_os = "linux")]
         pub backend: MutsumiVideoSink,
+        #[cfg(not(target_os = "linux"))]
+        pub backend: MPVGLArea,
+        #[cfg(target_os = "linux")]
         last_viewport: Cell<Viewport>,
         #[template_child]
         picture: TemplateChild<gtk::Picture>,
@@ -71,7 +85,21 @@ mod imp {
             self.parent_constructed();
 
             let obj = self.obj();
+
+            // Build the platform specific video child.
+            //
+            // Linux (Wayland): the template's `GraphicsOffload` + `Picture`
+            // pair presents the wl-proxy dmabuf texture so the compositor
+            // can keep presenting the last frame efficiently.
+            //
+            // Everywhere else (Windows, macOS): mpv renders straight into
+            // this widget's own GL context through the cross-platform mpv
+            // render API (see `MPVGLArea`), which becomes the Bin child.
+            #[cfg(target_os = "linux")]
             self.picture.set_paintable(Some(&self.backend));
+
+            #[cfg(not(target_os = "linux"))]
+            obj.set_child(Some(&self.backend));
 
             obj.add_css_class("mutsumi-video-player");
 
@@ -92,6 +120,7 @@ mod imp {
     }
 
     impl MutsumiVideoPlayer {
+        #[cfg(target_os = "linux")]
         pub fn update_viewport(&self, width: i32, height: i32) {
             if width <= 0 || height <= 0 {
                 return;
@@ -118,6 +147,12 @@ mod imp {
                 VIEWPORT_CHANNEL.send(viewport);
             }
         }
+
+        /// No-op outside Linux: the render API backend derives its viewport
+        /// from the widget allocation itself, there is no external embedder
+        /// that needs to be told about resizes.
+        #[cfg(not(target_os = "linux"))]
+        pub fn update_viewport(&self, _width: i32, _height: i32) {}
     }
 
     impl WidgetImpl for MutsumiVideoPlayer {}
@@ -145,7 +180,14 @@ impl MutsumiVideoPlayer {
         self.imp().update_viewport(width, height);
     }
 
+    #[cfg(target_os = "linux")]
     pub fn backend_ref(&self) -> &MutsumiVideoSink {
+        let imp = self.imp();
+        &imp.backend
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    pub fn backend_ref(&self) -> &MPVGLArea {
         let imp = self.imp();
         &imp.backend
     }

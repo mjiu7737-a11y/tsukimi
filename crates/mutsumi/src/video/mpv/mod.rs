@@ -4,13 +4,17 @@ mod actor;
 mod area;
 mod contexted;
 mod logging;
+#[cfg(target_os = "linux")]
 mod paintable;
+#[cfg(target_os = "linux")]
 mod proxy;
 
 pub use actor::*;
 pub use area::*;
 pub use contexted::*;
+#[cfg(target_os = "linux")]
 pub use paintable::*;
+#[cfg(target_os = "linux")]
 pub use proxy::*;
 
 use flume::{
@@ -108,3 +112,11 @@ pub(crate) fn get_proc_address(name: &str) -> *const std::ffi::c_void {
             .unwrap_or(ptr::null())
     }
 }
+
+/// On Linux (Wayland) this arms the wl-proxy based mpv GPU embedder; the real
+/// implementation lives in the Linux-only `proxy` module.
+///
+/// On every other platform it is a no-op: video output goes through the
+/// cross-platform mpv render API (see [`MPVGLArea`]).
+#[cfg(not(target_os = "linux"))]
+pub fn arm_mpv_proxy() {}
