@@ -60,7 +60,7 @@ jobs:
         env:
           DANDANAPI_SECRET_KEY: ${{ secrets.DANDANAPI_SECRET_KEY }}
           RUSTFLAGS: -L native=/ucrt64/lib
-        run: cargo build --release --locked --target x86_64-pc-windows-gnu
+        run: cargo build --release --target x86_64-pc-windows-gnu
 
       - name: Package
         run: bash build-aux/windows/package.sh x86_64-pc-windows-gnu dist
