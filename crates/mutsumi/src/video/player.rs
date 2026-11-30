@@ -22,12 +22,6 @@ use crate::MPVGLArea;
 #[cfg(target_os = "linux")]
 use crate::MutsumiVideoSink;
 
-use super::backend::{
-    BoxedFuture,
-    TrackKind,
-    TrackSelection,
-};
-
 mod imp {
     #[cfg(target_os = "linux")]
     use std::cell::Cell;

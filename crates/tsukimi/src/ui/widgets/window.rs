@@ -905,7 +905,7 @@ impl Window {
                     #[weak(rename_to = obj)]
                     self,
                     async move {
-                        SETTINGS.set_preferred_server(&account.servername).unwrap();
+                        let _ = SETTINGS.set_preferred_server(&account.servername);
                         let _ = JELLYFIN_CLIENT.init(&account).await;
                         obj.reset();
                     }

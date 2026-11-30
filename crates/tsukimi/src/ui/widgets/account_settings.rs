@@ -390,7 +390,7 @@ impl AccountSettings {
                     .expect("Could not get renderer parameter.")
                     .get::<i32>()
                     .expect("The renderer parameter must be an i32.");
-                SETTINGS.set_mpv_renderer(renderer).unwrap();
+                let _ = SETTINGS.set_mpv_renderer(renderer);
                 action.set_state(&renderer.to_variant());
             })
             .build();
