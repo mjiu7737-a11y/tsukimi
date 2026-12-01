@@ -138,15 +138,12 @@ fn bootstrap_windows_runtime() {
     //
     // The environment variable is what the gettext `setlocale(LC_ALL, "")`
     // below actually reads, so it must be set before that call. The direct
-    // UCRT setlocale() is a fallback for runtimes that ignore the variable.
-    unsafe { env::set_var("LC_NUMERIC", "C") };
-    force_ucrt_c_locale();
-    //
-    // On the windows-gnu target Rust's own setlocale() only mutates msvcrt's
+    // UCRT setlocale() is a fallback for runtimes that ignore the variable:
+    // on the windows-gnu target Rust's own setlocale() only mutates msvcrt's
     // locale, which UCRT (used by the MSYS2 builds of mpv and GLib) ignores,
-    // and the LC_ALL environment variable is only consulted by UCRT at dll
-    // initialization, so we call UCRT's setlocale() directly to set its
-    // process-global locale state.
+    // so we also call UCRT's setlocale() directly to set its process-global
+    // locale state.
+    unsafe { env::set_var("LC_NUMERIC", "C") };
     force_ucrt_c_locale();
 
     if env::var_os("GSETTINGS_SCHEMA_DIR").is_none()
@@ -163,15 +160,14 @@ fn bootstrap_windows_runtime() {
 }
 
 /// Force UCRT's process-global locale to "C" by calling `setlocale()` in the
-/// `ucrtbase.dll` that the MSYS2 builds of mpv and GLib already loaded.
+/// `ucrtbase.dll` that the MSYS2 builds of mpv and GLib use.
 ///
 /// mpv's `mp_create()` returns NULL unless `LC_NUMERIC == "C"`. Rust's own
-/// `setlocale()` on the `windows-gnu` target targets msvcrt, whose locale
-/// state is independent of UCRT's, and setting the `LC_ALL` environment
-/// variable only takes effect when UCRT reads it at dll init — neither helps a
-/// process that is already running. Calling UCRT's `setlocale(LC_ALL, "C")`
-/// directly mutates the same global `ucrtbase.dll` state that mpv queries, so
-/// it is the only reliable fix here.
+/// `setlocale()` on the `windows-gnu` target only mutates msvcrt's locale,
+/// which is independent of UCRT's, so this fallback calls UCRT's
+/// `setlocale(LC_ALL, "C")` / `setlocale(LC_NUMERIC, "C")` directly. The
+/// primary fix is the `LC_NUMERIC=C` environment variable set in
+/// [`bootstrap_windows_runtime`], which gettext's `setlocale("")` reads.
 #[cfg(target_os = "windows")]
 fn force_ucrt_c_locale() {
     use std::{
@@ -183,7 +179,7 @@ fn force_ucrt_c_locale() {
     };
 
     #[link(name = "kernel32")]
-    extern "system" {
+    unsafe extern "system" {
         fn LoadLibraryW(lp_file_name: *const u16) -> *mut c_void;
         fn GetProcAddress(h_module: *mut c_void, lp_proc_name: *const u8) -> *const c_void;
     }
