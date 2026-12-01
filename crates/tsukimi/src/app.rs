@@ -166,6 +166,11 @@ mod imp {
 
             init.set_option("hwdec", match_hwdec_interop(SETTINGS.mpv_hwdec()))?;
 
+            // The renderer choice only makes sense on Linux: the three
+            // options select between the Wayland Vulkan/OpenGL contexts and
+            // the wl_shm software path. Everywhere else video output always
+            // goes through the cross-platform mpv render API into the
+            // widget's own GL context, and mpv auto-selects its GPU context.
             match SETTINGS.mpv_renderer() {
                 #[cfg(target_os = "linux")]
                 1 => {

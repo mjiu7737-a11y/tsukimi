@@ -37,7 +37,7 @@ pub enum ListenEvent {
     CacheSpeed(i64),
     Error(String),
     TrackList(MpvTracks),
-    Volume(f64),
+    Volume(i64),
     Speed(f64),
     Shutdown,
     PlaybackEnded,

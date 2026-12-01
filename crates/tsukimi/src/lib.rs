@@ -40,13 +40,10 @@ const APP_RESOURCE_PATH: &str = "/moe/tsuna/tsukimi";
 const GRESOURCE_FILE: &str = "tsukimi.gresource";
 
 pub fn run() -> gtk::glib::ExitCode {
-    // Windows: prepare the runtime (schema directory, GSettings backend and
-    // the C locale required by mpv) before anything can create a GSettings
-    // object or initialize the C runtime locale.
+    Args::parse().init();
+
     #[cfg(target_os = "windows")]
     bootstrap_windows_runtime();
-
-    Args::parse().init();
 
     // Initialize gettext
     unsafe { setlocale(LocaleCategory::LcAll, String::new()) };
@@ -136,12 +133,6 @@ fn bootstrap_windows_runtime() {
     // it prints "Non-C locale detected" and returns NULL from mpv_create(),
     // which used to abort the whole process before the window appeared.
     //
-    // The environment variable is what the gettext `setlocale(LC_ALL, "")`
-    // below actually reads, so it must be set before that call. The direct
-    // UCRT setlocale() is a fallback for runtimes that ignore the variable.
-    unsafe { env::set_var("LC_NUMERIC", "C") };
-    force_ucrt_c_locale();
-    //
     // On the windows-gnu target Rust's own setlocale() only mutates msvcrt's
     // locale, which UCRT (used by the MSYS2 builds of mpv and GLib) ignores,
     // and the LC_ALL environment variable is only consulted by UCRT at dll
@@ -183,7 +174,7 @@ fn force_ucrt_c_locale() {
     };
 
     #[link(name = "kernel32")]
-    unsafe extern "system" {
+    extern "system" {
         fn LoadLibraryW(lp_file_name: *const u16) -> *mut c_void;
         fn GetProcAddress(h_module: *mut c_void, lp_proc_name: *const u8) -> *const c_void;
     }
@@ -200,12 +191,8 @@ fn force_ucrt_c_locale() {
         }
         type SetLocale = unsafe extern "C" fn(c_int, *const c_char) -> *mut c_char;
         let setlocale = core::mem::transmute::<*const c_void, SetLocale>(proc);
-        // The Windows CRT category numbers: LC_ALL == 0, LC_NUMERIC == 4.
-        // Setting LC_ALL to "C" resets every category (including LC_NUMERIC);
-        // the explicit LC_NUMERIC call covers CRTs where LC_ALL is not
-        // honoured for the numeric category.
-        setlocale(0, b"C\0".as_ptr() as *const c_char);
-        setlocale(4, b"C\0".as_ptr() as *const c_char);
+        // LC_ALL == 6 on Windows; setting it to "C" also resets LC_NUMERIC.
+        setlocale(6, b"C\0".as_ptr() as *const c_char);
     }
 }
 

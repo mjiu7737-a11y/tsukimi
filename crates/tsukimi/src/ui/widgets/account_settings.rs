@@ -88,8 +88,6 @@ mod imp {
         pub color: TemplateChild<gtk::ColorDialogButton>,
         #[template_child]
         pub config_switchrow: TemplateChild<adw::SwitchRow>,
-        #[template_child]
-        pub bt2020control: TemplateChild<adw::SwitchRow>,
 
         #[template_child]
         pub preferred_audio_language_comborow: TemplateChild<adw::ComboRow>,
@@ -365,9 +363,6 @@ impl AccountSettings {
             .bind("mpv-config", &imp.config_switchrow.get(), "active")
             .build();
         SETTINGS
-            .bind("is-rec2100-pq-enabled", &imp.bt2020control.get(), "active")
-            .build();
-        SETTINGS
             .bind(
                 "mpv-audio-preferred-lang",
                 &imp.preferred_audio_language_comborow.get(),
@@ -390,7 +385,7 @@ impl AccountSettings {
                     .expect("Could not get renderer parameter.")
                     .get::<i32>()
                     .expect("The renderer parameter must be an i32.");
-                let _ = SETTINGS.set_mpv_renderer(renderer);
+                SETTINGS.set_mpv_renderer(renderer).unwrap();
                 action.set_state(&renderer.to_variant());
             })
             .build();

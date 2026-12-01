@@ -1,5 +1,5 @@
 # tsukimi
-A simple third-party Jellyfin client for Linux.
+A simple third-party Jellyfin client for Linux and Windows.
 
 > We use wl-proxy for mpv gpu-next vo embedding, you can find the embedder [here](https://github.com/MutsumiUniverse/Mutsumi). We also made a local player [Fughetta](https://github.com/MutsumiUniverse/Fughetta) using this embedder.
 
@@ -72,6 +72,11 @@ sudo emerge --ask media-video/tsukimi
 
 ### Nix
 `tsukimi` is available in nixpkgs since 24.11.
+
+### Windows
+Pre-built bundles (portable zip + installer) are attached to every CI run
+and to each release. See [docs/Windows.md](./docs/Windows.md) for build,
+packaging and runtime instructions.
 
 ## MPV Config
 [MPV-manual#files](https://mpv.io/manual/master/#files)

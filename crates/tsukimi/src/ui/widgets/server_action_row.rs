@@ -94,7 +94,7 @@ mod imp {
                 obj,
                 async move {
                     let account = obj.item().account();
-                    let _ = SETTINGS.set_preferred_server(&account.servername);
+                    SETTINGS.set_preferred_server(&account.servername).unwrap();
                     let _ = JELLYFIN_CLIENT.init(&account).await;
                     if let Some(w) = obj.root().and_downcast::<Window>() {
                         w.reset()

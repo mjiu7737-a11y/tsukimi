@@ -190,7 +190,7 @@ impl MPVControlSidebar {
                         2 => obj.set_mpv_property("sub-justify", "right"),
                         _ => {}
                     }
-                    let _ = SETTINGS.set_int("mpv-subtitle-justify", parameter);
+                    SETTINGS.set_int("mpv-subtitle-justify", parameter).unwrap();
                     action.set_state(&parameter.to_variant());
                 }
             ))
@@ -205,7 +205,7 @@ impl MPVControlSidebar {
                     .get::<i32>()
                     .expect("The variant needs to be of type `i32`.");
 
-                let _ = SETTINGS.set_mpv_action_after_video_end(parameter);
+                SETTINGS.set_mpv_action_after_video_end(parameter).unwrap();
 
                 action.set_state(&parameter.to_variant());
             })
@@ -226,7 +226,7 @@ impl MPVControlSidebar {
                     let option = match_hwdec_interop(parameter);
                     obj.set_mpv_property("hwdec", option);
 
-                    let _ = SETTINGS.set_mpv_hwdec(parameter);
+                    SETTINGS.set_mpv_hwdec(parameter).unwrap();
 
                     action.set_state(&parameter.to_variant());
                 }

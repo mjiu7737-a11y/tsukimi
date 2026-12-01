@@ -15,7 +15,7 @@ use mutsumi::{
 };
 
 fn main() {
-    #[cfg(feature = "profiling")]
+    #[cfg(all(feature = "profiling", target_os = "linux"))]
     let _profiling = mutsumi::start_proxy_profiling();
 
     tracing_subscriber::fmt()
