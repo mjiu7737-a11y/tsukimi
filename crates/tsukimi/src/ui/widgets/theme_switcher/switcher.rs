@@ -71,7 +71,7 @@ impl ThemeSwitcher {
                         .get::<i32>()
                         .expect("The variant needs to be of type `i32`.");
 
-                    SETTINGS.set_main_theme(parameter).unwrap();
+                    let _ = SETTINGS.set_main_theme(parameter);
                     obj.set_theme(parameter);
 
                     action.set_state(&parameter.to_variant());

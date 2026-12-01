@@ -4,8 +4,12 @@ use gettextrs::gettext;
 use glib::Object;
 use gtk::{
     Builder,
+    GestureClick,
     PopoverMenu,
-    gdk::Rectangle,
+    gdk::{
+        self,
+        Rectangle,
+    },
     gio,
     glib::{
         self,
@@ -92,6 +96,15 @@ enum MediaSourceFallback {
     PlaybackInfo,
 }
 
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub enum ClickState {
+    #[default]
+    Idle,
+    Pressed,
+    PressedAfterStop,
+    SinglePending,
+}
+
 mod imp {
 
     use std::cell::{
@@ -99,14 +112,12 @@ mod imp {
         RefCell,
     };
 
-    use adw::prelude::*;
     use gettextrs::gettext;
     use glib::subclass::InitializingObject;
     use gtk::{
         CompositeTemplate,
         PopoverMenu,
         glib,
-        subclass::prelude::*,
     };
 
     #[cfg(target_os = "linux")]
@@ -135,6 +146,8 @@ mod imp {
             provider::tu_item::TuItem,
         },
     };
+
+    use super::*;
 
     #[derive(CompositeTemplate, Default, glib::Properties)]
     #[template(resource = "/moe/tsuna/tsukimi/ui/mpvpage.ui")]
@@ -234,10 +247,12 @@ mod imp {
         pub key_vaild: Cell<bool>,
 
         pub video_version_matcher: RefCell<Option<String>>,
-        pub last_nonzero_volume: Cell<i64>,
+        pub last_nonzero_volume: Cell<f64>,
         pub danmaku_count: Cell<usize>,
         pub danmaku_generation: Cell<u64>,
         pub file_loaded: Cell<bool>,
+
+        pub click_state: Cell<ClickState>,
     }
 
     #[glib::object_subclass]
@@ -317,6 +332,7 @@ mod imp {
 
             SETTINGS
                 .bind("mpv-default-volume", &self.volume_adj.get(), "value")
+                .flags(gtk::gio::SettingsBindFlags::SET)
                 .build();
 
             self.video_scale.set_player(Some(&self.video.get()));
@@ -1221,15 +1237,15 @@ impl MPVPage {
         }
     }
 
-    fn volume_cb(&self, value: i64) {
+    fn volume_cb(&self, value: f64) {
         let imp = self.imp();
-        imp.volume_adj.set_value(value as f64);
-        imp.volume_bar.set_level(value as f64 / 100.0);
-        if value > 0 {
+        imp.volume_adj.set_value(value);
+        imp.volume_bar.set_level(value / 100.0);
+        if value > 0.0 {
             imp.last_nonzero_volume.set(value);
         }
         self.update_volume_button(value);
-        self.notify_volume_changed(value as f64 / 100.0);
+        self.notify_volume_changed(value / 100.0);
     }
 
     fn scale_cb(&self, value: i64) {
@@ -1250,26 +1266,30 @@ impl MPVPage {
     }
 
     #[template_callback]
-    fn video_scroll_cb(&self, _: f64, dy: f64) -> bool {
-        self.imp().video.volume_scroll(-dy as i64 * 5);
+    fn video_scroll_cb(&self, _dx: f64, dy: f64, controller: &gtk::EventControllerScroll) -> bool {
+        let factor = match controller.unit() {
+            gtk::gdk::ScrollUnit::Wheel => 5.0,
+            _ => 0.2,
+        };
+        self.imp().video.volume_scroll(-dy * factor);
         true
     }
 
     #[template_callback]
     fn on_volume_scale_value_changed(&self, btn: &gtk::Scale) {
         let imp = self.imp();
-        imp.video.set_volume(btn.value() as i64);
+        imp.video.set_volume(btn.value());
     }
 
     #[template_callback]
     fn on_volume_button_clicked(&self) {
         let imp = self.imp();
-        let volume = imp.volume_adj.value().round() as i64;
-        if volume > 0 {
+        let volume = imp.volume_adj.value();
+        if volume > 0.0 {
             imp.last_nonzero_volume.set(volume);
-            imp.video.set_volume(0);
+            imp.video.set_volume(0.0);
         } else {
-            imp.video.set_volume(imp.last_nonzero_volume.get().max(1));
+            imp.video.set_volume(imp.last_nonzero_volume.get().max(1.0));
         }
     }
 
@@ -1279,12 +1299,12 @@ impl MPVPage {
         imp.video.set_speed(1.0);
     }
 
-    fn update_volume_button(&self, value: i64) {
+    fn update_volume_button(&self, value: f64) {
         let imp = self.imp();
         let icon_name = match value {
-            0 => "audio-volume-muted-symbolic",
-            value if value < 33 => "audio-volume-low-symbolic",
-            value if value < 66 => "audio-volume-medium-symbolic",
+            0.0 => "audio-volume-muted-symbolic",
+            value if value < 33.0 => "audio-volume-low-symbolic",
+            value if value < 66.0 => "audio-volume-medium-symbolic",
             _ => "audio-volume-high-symbolic",
         };
         imp.volume_button.set_icon_name(icon_name);
@@ -1706,9 +1726,56 @@ impl MPVPage {
         };
     }
 
+    fn click_state(&self) -> ClickState {
+        self.imp().click_state.get()
+    }
+
+    fn set_click_state(&self, state: ClickState) {
+        self.imp().click_state.set(state);
+    }
+
     #[template_callback]
-    fn left_click_cb(&self) {
-        self.imp().video.pause();
+    fn left_click_pressed_cb(&self) {
+        self.set_click_state(ClickState::Pressed);
+    }
+
+    #[template_callback]
+    fn left_click_released_cb(&self, n_press: i32, _x: f64, _y: f64, gesture: GestureClick) {
+        let state = self.click_state();
+
+        match n_press {
+            1 if gesture
+                .current_event_device()
+                .is_some_and(|d| d.source() == gdk::InputSource::Touchpad) =>
+            {
+                self.set_click_state(ClickState::Idle);
+                self.set_reveal_overlay(!self.toolbar_revealed());
+            }
+            1 if state == ClickState::PressedAfterStop => {
+                self.set_click_state(ClickState::Idle);
+                self.on_play_pause_clicked();
+            }
+            1 => self.set_click_state(ClickState::SinglePending),
+            2 => {
+                self.set_click_state(ClickState::Idle);
+                self.toggle_fullscreen();
+            }
+            _ => self.set_click_state(ClickState::Idle),
+        }
+    }
+
+    #[template_callback]
+    fn left_click_stopped_cb(&self) {
+        match self.click_state() {
+            ClickState::Pressed => {
+                self.set_click_state(ClickState::PressedAfterStop);
+            }
+            ClickState::SinglePending => {
+                self.set_click_state(ClickState::Idle);
+                self.on_play_pause_clicked();
+            }
+            _ => (),
+        }
     }
 
     #[template_callback]

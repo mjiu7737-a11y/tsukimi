@@ -60,6 +60,8 @@ mod imp {
         pub backend: MPVGLArea,
         #[cfg(target_os = "linux")]
         last_viewport: Cell<Viewport>,
+        #[template_child]
+        picture: TemplateChild<gtk::Picture>,
     }
 
     #[glib::object_subclass]
@@ -85,6 +87,21 @@ mod imp {
 
             let obj = self.obj();
 
+            // Build the platform specific video child.
+            //
+            // Linux (Wayland): the template's `GraphicsOffload` + `Picture`
+            // pair presents the wl-proxy dmabuf texture so the compositor
+            // can keep presenting the last frame efficiently.
+            //
+            // Everywhere else (Windows, macOS): mpv renders straight into
+            // this widget's own GL context through the cross-platform mpv
+            // render API (see `MPVGLArea`), which becomes the Bin child.
+            #[cfg(target_os = "linux")]
+            self.picture.set_paintable(Some(&self.backend));
+
+            #[cfg(not(target_os = "linux"))]
+            obj.set_child(Some(&self.backend));
+
             obj.add_css_class("mutsumi-video-player");
 
             let provider = CssProvider::new();
@@ -100,27 +117,6 @@ mod imp {
                 &provider,
                 gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
             );
-
-            // Build the platform specific video child.
-            //
-            // Linux (Wayland): mpv renders into a dmabuf which the wl-proxy
-            // embedder hands to the compositor; the resulting gdk::Texture
-            // is displayed through a `GraphicsOffload` + `Picture` pair so
-            // the compositor can keep presenting the last frame efficiently.
-            //
-            // Everywhere else (Windows, macOS): mpv renders straight into
-            // this widget's own GL context through the cross-platform mpv
-            // render API (see `MPVGLArea`), which becomes the Bin child.
-            #[cfg(target_os = "linux")]
-            {
-                let picture = gtk::Picture::new();
-                picture.set_paintable(Some(&self.backend));
-                let offload = gtk::GraphicsOffload::new(Some(&picture));
-                obj.set_child(Some(&offload));
-            }
-
-            #[cfg(not(target_os = "linux"))]
-            obj.set_child(Some(&self.backend));
         }
     }
 
@@ -187,372 +183,327 @@ impl MutsumiVideoPlayer {
 
     #[cfg(target_os = "linux")]
     pub fn backend_ref(&self) -> &MutsumiVideoSink {
-        &self.imp().backend
+        let imp = self.imp();
+        &imp.backend
     }
 
     #[cfg(not(target_os = "linux"))]
     pub fn backend_ref(&self) -> &MPVGLArea {
-        &self.imp().backend
+        let imp = self.imp();
+        &imp.backend
     }
 
     pub fn mpv(&self) -> &ContextedMPV {
-        self.imp().backend.mpv()
+        self.backend_ref().mpv()
     }
 }
 
 impl MutsumiVideoPlayer {
     pub fn play(&self, source: &PlayParams) {
-        let url = source.url().into_owned();
-        let start_time = source.start_time;
-
-        glib::spawn_future_local(glib::clone!(
-            #[weak(rename_to = obj)]
-            self,
-            async move {
-                let mpv = obj.mpv();
-
-                tracing::info!(target: "mutsumi::mpv", source = url, "loading media");
-                mpv.load_video(&url);
-
-                if let Some(start_time) = start_time {
-                    mpv.set_start_time(start_time);
-                }
-
-                mpv.pause(false);
-            }
-        ));
+        self.backend_ref().play(source);
     }
 
     pub fn shutdown(&self) {
-        self.mpv().shutdown();
+        self.backend_ref().shutdown();
     }
 
     pub fn stop(&self) {
-        self.mpv().stop();
+        self.backend_ref().stop();
     }
 
     pub fn load_video(&self, url: &str) {
-        self.mpv().load_video(url);
+        self.backend_ref().load_video(url);
     }
 
-    /// Clear the video area so the last decoded frame is not left on screen.
-    ///
-    /// Only meaningful for the texture based Linux backend; the render API
-    /// backend simply keeps presenting the last frame until a new one
-    /// arrives, which is the behaviour of every other mpv embedder.
-    #[cfg(target_os = "linux")]
     pub fn push_an_empty_texture(&self) {
         self.backend_ref().push_an_empty_texture();
     }
 
-    #[cfg(not(target_os = "linux"))]
-    pub fn push_an_empty_texture(&self) {}
-
     pub fn set_loop_playlist(&self, loop_: &str) {
-        self.mpv().set_loop_playlist(loop_);
+        self.backend_ref().set_loop_playlist(loop_);
     }
 
     pub fn set_loop_file(&self, loop_: &str) {
-        self.mpv().set_loop_file(loop_);
+        self.backend_ref().set_loop_file(loop_);
     }
 
     pub fn playlist_shuffle(&self) {
-        self.mpv().playlist_shuffle();
+        self.backend_ref().playlist_shuffle();
     }
 
     pub fn playlist_unshuffle(&self) {
-        self.mpv().playlist_unshuffle();
+        self.backend_ref().playlist_unshuffle();
     }
 
     pub fn set_playlist(&self, urls: &[String]) {
-        self.mpv().set_playlist(urls);
+        self.backend_ref().set_playlist(urls);
     }
 
     pub fn set_playlist_pos(&self, pos: i64) {
-        self.mpv().set_playlist_pos(pos);
+        self.backend_ref().set_playlist_pos(pos);
     }
 
     pub fn playlist_add(&self, url: &str, index: i64) {
-        self.mpv().playlist_add(url, index);
+        self.backend_ref().playlist_add(url, index);
     }
 
     pub fn playlist_remove(&self, index: i64) {
-        self.mpv().playlist_remove(index);
+        self.backend_ref().playlist_remove(index);
     }
 
     pub fn playlist_move(&self, from: i64, to: i64) {
-        self.mpv().playlist_move(from, to);
+        self.backend_ref().playlist_move(from, to);
     }
 
     pub fn add_sub(&self, url: &str) {
-        self.mpv().add_sub(url);
+        self.backend_ref().add_sub(url);
     }
 
     pub fn pause(&self, pause: bool) {
-        self.mpv().pause(pause);
+        self.backend_ref().pause(pause);
     }
 
     pub fn command_pause(&self) {
-        self.mpv().command_pause();
+        self.backend_ref().command_pause();
     }
 
     pub fn set_position(&self, value: f64) {
-        self.mpv().set_position(value);
+        self.backend_ref().set_position(value);
     }
 
     pub fn set_percent_position(&self, value: f64) {
-        self.mpv().set_percent_position(value);
+        self.backend_ref().set_percent_position(value);
     }
 
     pub fn set_start_time(&self, second: u64) {
-        self.mpv().set_start_time(second);
+        self.backend_ref().set_start_time(second);
     }
 
     pub fn set_start(&self, second: f64) {
-        self.mpv().set_start(second);
+        self.backend_ref().set_start(second);
     }
 
-    pub fn set_volume(&self, value: i64) {
-        self.mpv().set_volume(value);
+    pub fn set_volume(&self, value: f64) {
+        self.backend_ref().set_volume(value);
     }
 
-    pub fn volume_scroll(&self, value: i64) {
-        self.mpv().volume_scroll(value);
+    pub fn volume_scroll(&self, value: f64) {
+        self.backend_ref().volume_scroll(value);
     }
 
     pub fn set_speed(&self, value: f64) {
-        self.mpv().set_speed(value);
+        self.backend_ref().set_speed(value);
     }
 
     pub fn seek_forward(&self, value: i64) {
-        self.mpv().seek_forward(value);
+        self.backend_ref().seek_forward(value);
     }
 
     pub fn seek_backward(&self, value: i64) {
-        self.mpv().seek_backward(value);
+        self.backend_ref().seek_backward(value);
     }
 
     pub async fn position(&self) -> f64 {
-        self.mpv().position().await
+        self.backend_ref().position().await
     }
 
     pub async fn paused(&self) -> bool {
-        self.mpv().paused().await
+        self.backend_ref().paused().await
     }
 
     pub async fn duration(&self) -> f64 {
-        self.mpv().duration().await
+        self.backend_ref().duration().await
     }
 
     pub fn set_aid(&self, value: TrackSelection) {
-        self.mpv().set_aid(value);
+        self.backend_ref().set_aid(value);
     }
 
     pub fn set_sid(&self, value: TrackSelection) {
-        self.mpv().set_sid(value);
+        self.backend_ref().set_sid(value);
     }
 
     pub fn disable_aid(&self) {
-        self.mpv().set_aid(TrackSelection::None);
+        self.backend_ref().disable_aid();
     }
 
     pub fn disable_sid(&self) {
-        self.mpv().set_sid(TrackSelection::None);
+        self.backend_ref().disable_sid();
     }
 
     pub fn set_keep_aspect_ratio(&self, keep: bool) {
-        self.mpv().mpv.set_property("keepaspect", keep);
+        self.backend_ref().set_keep_aspect_ratio(keep);
     }
 
     pub fn set_slang(&self, value: String) {
-        self.mpv().set_slang(value);
+        self.backend_ref().set_slang(value);
     }
 
     pub fn get_track_id(&self, kind: TrackKind) -> BoxedFuture<'_, i64> {
-        let type_ = match kind {
-            TrackKind::Video => "vid",
-            TrackKind::Audio => "aid",
-            TrackKind::Subtitle => "sid",
-        };
-
-        // ContextedMPV is a Copy handle to the process wide mpv actor, so it
-        // can cross the async boundary without borrowing the widget.
-        let mpv = *self.mpv();
-        Box::pin(async move { mpv.get_track_id(type_).await })
+        let backend = self.backend_ref().clone();
+        Box::pin(async move { backend.get_track_id(kind).await })
     }
 
     pub fn press_key(&self, key: u32, state: ModifierType) {
-        self.mpv().press_key(key, state);
+        self.backend_ref().press_key(key, state);
     }
 
     pub fn release_key(&self, key: u32, state: ModifierType) {
-        self.mpv().release_key(key, state);
+        self.backend_ref().release_key(key, state);
     }
 
     pub fn display_stats_toggle(&self) {
-        self.mpv().display_stats_toggle();
+        self.backend_ref().display_stats_toggle();
     }
 
     pub fn set_brightness(&self, value: f64) {
-        self.mpv().mpv.set_property("brightness", value);
+        self.backend_ref().set_brightness(value);
     }
 
     pub fn set_contrast(&self, value: f64) {
-        self.mpv().mpv.set_property("contrast", value);
+        self.backend_ref().set_contrast(value);
     }
 
     pub fn set_gamma(&self, value: f64) {
-        self.mpv().mpv.set_property("gamma", value);
+        self.backend_ref().set_gamma(value);
     }
 
     pub fn set_hue(&self, value: f64) {
-        self.mpv().mpv.set_property("hue", value);
+        self.backend_ref().set_hue(value);
     }
 
     pub fn set_saturation(&self, value: f64) {
-        self.mpv().mpv.set_property("saturation", value);
+        self.backend_ref().set_saturation(value);
     }
 
     pub fn set_sub_pos(&self, value: f64) {
-        self.mpv().mpv.set_property("sub-pos", value);
+        self.backend_ref().set_sub_pos(value);
     }
 
     pub fn set_sub_font_size(&self, value: f64) {
-        self.mpv().mpv.set_property("sub-font-size", value);
+        self.backend_ref().set_sub_font_size(value);
     }
 
     pub fn set_sub_scale(&self, value: f64) {
-        self.mpv().mpv.set_property("sub-scale", value);
+        self.backend_ref().set_sub_scale(value);
     }
 
     pub fn set_sub_speed(&self, value: f64) {
-        self.mpv().mpv.set_property("sub-speed", value);
+        self.backend_ref().set_sub_speed(value);
     }
 
     pub fn set_sub_delay(&self, value: f64) {
-        self.mpv().mpv.set_property("sub-delay", value);
+        self.backend_ref().set_sub_delay(value);
     }
 
     pub fn set_sub_justify(&self, value: &str) {
-        self.mpv().mpv.set_property("sub-justify", value.to_owned());
+        self.backend_ref().set_sub_justify(value);
     }
 
     pub fn set_sub_bold(&self, value: bool) {
-        self.mpv().mpv.set_property("sub-bold", value);
+        self.backend_ref().set_sub_bold(value);
     }
 
     pub fn set_sub_italic(&self, value: bool) {
-        self.mpv().mpv.set_property("sub-italic", value);
+        self.backend_ref().set_sub_italic(value);
     }
 
     pub fn set_sub_font(&self, value: &str) {
-        self.mpv().mpv.set_property("sub-font", value.to_owned());
+        self.backend_ref().set_sub_font(value);
     }
 
     pub fn set_sub_color(&self, value: &str) {
-        self.mpv().mpv.set_property("sub-color", value.to_owned());
+        self.backend_ref().set_sub_color(value);
     }
 
     pub fn set_sub_border_color(&self, value: &str) {
-        self.mpv()
-            .mpv
-            .set_property("sub-border-color", value.to_owned());
+        self.backend_ref().set_sub_border_color(value);
     }
 
     pub fn set_sub_back_color(&self, value: &str) {
-        self.mpv()
-            .mpv
-            .set_property("sub-back-color", value.to_owned());
+        self.backend_ref().set_sub_back_color(value);
     }
 
     pub fn set_sub_border_style(&self, value: &str) {
-        self.mpv()
-            .mpv
-            .set_property("sub-border-style", value.to_owned());
+        self.backend_ref().set_sub_border_style(value);
     }
 
     pub fn set_sub_border_size(&self, value: f64) {
-        self.mpv().mpv.set_property("sub-border-size", value);
+        self.backend_ref().set_sub_border_size(value);
     }
 
     pub fn set_sub_shadow_offset(&self, value: f64) {
-        self.mpv().mpv.set_property("sub-shadow-offset", value);
+        self.backend_ref().set_sub_shadow_offset(value);
     }
 
     pub fn set_audio_delay(&self, value: f64) {
-        self.mpv().mpv.set_property("audio-delay", value);
+        self.backend_ref().set_audio_delay(value);
     }
 
     pub fn set_audio_channels(&self, value: &str) {
-        self.mpv()
-            .mpv
-            .set_property("audio-channels", value.to_owned());
+        self.backend_ref().set_audio_channels(value);
     }
 
     pub fn set_audio_pan(&self, value: &str) {
-        self.mpv().mpv.set_property("af", value.to_owned());
+        self.backend_ref().set_audio_pan(value);
     }
 
     pub fn clear_audio_pan(&self) {
-        self.mpv().mpv.set_property("af", String::new());
+        self.backend_ref().clear_audio_pan();
     }
 
     pub fn set_scale(&self, value: &str) {
-        self.mpv().mpv.set_property("scale", value.to_owned());
+        self.backend_ref().set_scale(value);
     }
 
     pub fn set_deband(&self, value: bool) {
-        self.mpv().mpv.set_property("deband", value);
+        self.backend_ref().set_deband(value);
     }
 
     pub fn set_deband_iterations(&self, value: i64) {
-        self.mpv().mpv.set_property("deband-iterations", value);
+        self.backend_ref().set_deband_iterations(value);
     }
 
     pub fn set_deband_threshold(&self, value: i64) {
-        self.mpv().mpv.set_property("deband-threshold", value);
+        self.backend_ref().set_deband_threshold(value);
     }
 
     pub fn set_deband_range(&self, value: i64) {
-        self.mpv().mpv.set_property("deband-range", value);
+        self.backend_ref().set_deband_range(value);
     }
 
     pub fn set_deband_grain(&self, value: i64) {
-        self.mpv().mpv.set_property("deband-grain", value);
+        self.backend_ref().set_deband_grain(value);
     }
 
     pub fn set_deinterlace(&self, value: bool) {
-        self.mpv().mpv.set_property("deinterlace", value);
+        self.backend_ref().set_deinterlace(value);
     }
 
     pub fn set_hwdec(&self, value: &str) {
-        self.mpv().mpv.set_property("hwdec", value.to_owned());
+        self.backend_ref().set_hwdec(value);
     }
 
     pub fn set_panscan(&self, value: f64) {
-        self.mpv().mpv.set_property("panscan", value);
+        self.backend_ref().set_panscan(value);
     }
 
     pub fn set_stretch_image_subs_to_screen(&self, value: bool) {
-        self.mpv()
-            .mpv
-            .set_property("stretch-image-subs-to-screen", value);
+        self.backend_ref().set_stretch_image_subs_to_screen(value);
     }
 
     pub fn set_demuxer_max_bytes(&self, value: &str) {
-        self.mpv()
-            .mpv
-            .set_property("demuxer-max-bytes", value.to_owned());
+        self.backend_ref().set_demuxer_max_bytes(value);
     }
 
     pub fn set_cache_secs(&self, value: f64) {
-        self.mpv().mpv.set_property("cache-secs", value);
+        self.backend_ref().set_cache_secs(value);
     }
 
     pub fn set_property<V>(&self, property: &str, value: V)
     where
         V: Into<MpvValue>,
     {
-        self.mpv().mpv.set_property(property, value);
+        self.backend_ref().set_property(property, value);
     }
 }

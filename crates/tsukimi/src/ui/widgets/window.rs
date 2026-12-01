@@ -472,9 +472,9 @@ impl Window {
                     let lr_index = accounts.iter().position(|d| *d == *lr_account).unwrap();
                     accounts.remove(lr_index);
                     accounts.insert(index, lr_account.to_owned());
-                    SETTINGS
-                        .set_accounts(accounts)
-                        .expect("Failed to set accounts");
+                    if let Err(error) = SETTINGS.set_accounts(accounts) {
+                        tracing::warn!("Failed to persist accounts: {error}");
+                    }
 
                     spawn(glib::clone!(
                         #[weak]
@@ -905,7 +905,7 @@ impl Window {
                     #[weak(rename_to = obj)]
                     self,
                     async move {
-                        SETTINGS.set_preferred_server(&account.servername).unwrap();
+                        let _ = SETTINGS.set_preferred_server(&account.servername);
                         let _ = JELLYFIN_CLIENT.init(&account).await;
                         obj.reset();
                     }
@@ -1099,9 +1099,9 @@ impl Window {
             alert_dialog.add_response("close", &gettext("Close"));
             alert_dialog.present(Some(self));
 
-            SETTINGS
-                .set_is_first_run(false)
-                .expect("Failed to set first run");
+            if let Err(error) = SETTINGS.set_is_first_run(false) {
+                tracing::warn!("Failed to clear first-run flag: {error}");
+            }
         }
     }
 

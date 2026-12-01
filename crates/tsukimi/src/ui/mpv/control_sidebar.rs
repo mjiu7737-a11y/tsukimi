@@ -190,7 +190,7 @@ impl MPVControlSidebar {
                         2 => obj.set_mpv_property("sub-justify", "right"),
                         _ => {}
                     }
-                    SETTINGS.set_int("mpv-subtitle-justify", parameter).unwrap();
+                    let _ = SETTINGS.set_int("mpv-subtitle-justify", parameter);
                     action.set_state(&parameter.to_variant());
                 }
             ))
@@ -205,7 +205,7 @@ impl MPVControlSidebar {
                     .get::<i32>()
                     .expect("The variant needs to be of type `i32`.");
 
-                SETTINGS.set_mpv_action_after_video_end(parameter).unwrap();
+                let _ = SETTINGS.set_mpv_action_after_video_end(parameter);
 
                 action.set_state(&parameter.to_variant());
             })
@@ -226,7 +226,7 @@ impl MPVControlSidebar {
                     let option = match_hwdec_interop(parameter);
                     obj.set_mpv_property("hwdec", option);
 
-                    SETTINGS.set_mpv_hwdec(parameter).unwrap();
+                    let _ = SETTINGS.set_mpv_hwdec(parameter);
 
                     action.set_state(&parameter.to_variant());
                 }
@@ -434,9 +434,9 @@ impl MPVControlSidebar {
 
     #[template_callback]
     pub fn on_buffer_speed(&self, _param: glib::ParamSpec, switch: adw::SwitchRow) {
-        SETTINGS
-            .set_mpv_show_buffer_speed(switch.is_active())
-            .unwrap();
+        if let Err(error) = SETTINGS.set_mpv_show_buffer_speed(switch.is_active()) {
+            tracing::warn!("Failed to persist media buffer speed setting: {error}");
+        }
     }
 
     #[template_callback]
@@ -467,9 +467,9 @@ impl MPVControlSidebar {
     #[template_callback]
     pub fn on_sub_font(&self, _param: glib::ParamSpec, button: gtk::FontDialogButton) {
         let font_desc = button.font_desc().unwrap();
-        SETTINGS
-            .set_mpv_subtitle_font(font_desc.to_string())
-            .unwrap();
+        if let Err(error) = SETTINGS.set_mpv_subtitle_font(font_desc.to_string()) {
+            tracing::warn!("Failed to persist subtitle font setting: {error}");
+        }
         self.set_mpv_property("sub-font", font_desc.to_string());
     }
 

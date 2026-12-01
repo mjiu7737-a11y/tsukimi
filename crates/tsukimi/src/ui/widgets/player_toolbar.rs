@@ -151,7 +151,11 @@ impl PlayerToolbarBox {
     pub fn set_repeat_mode(&self, mode: ListRepeatMode) {
         let player = &self.imp().player;
         player.set_repeat_mode(mode);
-        SETTINGS.set_music_repeat_mode(mode.to_string()).unwrap();
+        // Persisting the setting must not abort the app on platforms where the
+        // GSettings backend is read-only (e.g. a misconfigured Windows setup).
+        if let Err(error) = SETTINGS.set_music_repeat_mode(mode.to_string()) {
+            tracing::warn!("Failed to persist music repeat mode: {error}");
+        }
         let i = &self.imp().repeat_image;
         match mode {
             ListRepeatMode::None => {

@@ -3,13 +3,14 @@ name = "mutsumi"
 version = "0.6.0"
 edition = "2024"
 license = "MIT"
-description = "A GTK4 MPV embedder (wl-proxy dmabuf on Linux, mpv render API elsewhere)"
+description = "wl-proxy based GTK MPV embedder"
 
 [features]
 profiling = ["dep:plotly", "dep:serde", "plotly/plotly_embed_js"]
 
 [dependencies]
 flume.workspace = true
+libc.workspace = true
 libloading.workspace = true
 libmpv2.workspace = true
 once_cell.workspace = true
@@ -32,7 +33,6 @@ quick-xml = { workspace = true, features = ["serialize"] }
 thiserror.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
-libc.workspace = true
 gdk-x11 = { workspace = true, features = [
   "v4_10",
   "xlib",

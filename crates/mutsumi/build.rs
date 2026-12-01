@@ -175,7 +175,6 @@ fn program_on_path(program: &str) -> bool {
     let Some(paths) = env::var_os("PATH") else {
         return false;
     };
-
     env::split_paths(&paths)
         .filter(|dir| !dir.as_os_str().is_empty())
         .any(|dir| dir.join(program).is_file())

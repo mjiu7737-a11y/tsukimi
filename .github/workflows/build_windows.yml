@@ -1,6 +1,7 @@
 name: Windows
 on:
   workflow_call:
+  workflow_dispatch:
 
 jobs:
   build:
@@ -14,7 +15,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@v4
 
       - name: Setup MSYS2
         uses: msys2/setup-msys2@v2
@@ -52,12 +53,6 @@ jobs:
         run: |
           pacman -Q mingw-w64-ucrt-x86_64-blueprint-compiler
           python -c "from blueprintcompiler.main import main; print('blueprintcompiler module OK')"
-          # blueprint-compiler must be able to load the GTK typelibs; run one
-          # real compile of every .blp file before cargo needs it. Invoking it
-          # through bash exercises the shebang script the way a user would,
-          # which crates/mutsumi/build.rs works around on Windows (the MSYS2
-          # package ships an extensionless script that CreateProcess cannot
-          # execute directly).
           bash -c 'exec blueprint-compiler batch-compile /tmp/bc-verify crates/mutsumi/resources/blueprints crates/mutsumi/resources/blueprints/*.blp'
           ls /tmp/bc-verify
 
@@ -76,17 +71,15 @@ jobs:
           makensis "-DAPP_VERSION=$VERSION" installer/tsukimi.nsi
           mv tsukimi-x86_64-windows-setup.exe dist/
 
-      # upload-artifact with archive: false only accepts a single file, so
-      # the portable bundle and the installer are uploaded as two artifacts.
       - name: Upload portable bundle
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@v4
         with:
           name: tsukimi-x86_64-windows
           path: dist/tsukimi-x86_64-windows.zip
           archive: false
 
       - name: Upload installer
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@v4
         with:
           name: tsukimi-x86_64-windows-setup
           path: dist/tsukimi-x86_64-windows-setup.exe
